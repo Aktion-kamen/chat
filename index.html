@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Winter Room</title>
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--g:linear-gradient(170deg,#3d1f45,#a84d7c 60%,#f2a7bf);--accent:#c8467f;--ink:#3d1f45}
+[data-theme=lavender]{--g:linear-gradient(170deg,#251f4a,#6d559e 60%,#d9b8e8);--accent:#7b5ea7}
+[data-theme=peach]{--g:linear-gradient(170deg,#55293f,#c9657a 60%,#f7bfa6);--accent:#c4525f}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html{height:100%;background:var(--g) fixed;color-scheme:light}
+body{font:500 16px Quicksand,system-ui,sans-serif;color:var(--ink);height:100dvh;display:flex;flex-direction:column;max-width:620px;margin:auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#snow{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+button,input{font:inherit;color:var(--ink);border:0;border-radius:22px;padding:10px 14px;background:#fff6f8}
+button{cursor:pointer}
+.go{background:var(--accent);color:#fff;font-weight:700}
+#join{margin:auto;display:grid;gap:12px;width:min(320px,90%);text-align:center}
+#join h1{color:#fff}
+#chat{flex:1;min-height:0;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:6px;padding:10px;color:#fff}
+header div{margin-right:auto;min-width:0}
+header small{display:block;font-size:12px}
+header button,.ic{padding:8px;min-width:40px}
+#list{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:10px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.away #list{filter:blur(14px)}
+#list p{color:#fff;text-align:center;margin:auto}
+.row{display:flex;gap:6px;align-items:flex-end;flex-shrink:0}
+.mine{flex-direction:row-reverse}
+.av{width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:13px;flex-shrink:0;border:2px solid #fff}
+.msg{max-width:76%;min-width:96px;background:#fff6f8;padding:9px 13px;border-radius:20px 20px 20px 6px;overflow-wrap:anywhere;box-shadow:0 4px 14px #0002;cursor:pointer}
+.mine .msg{background:#ffd3e1;border-radius:20px 20px 6px 20px}
+.text{white-space:pre-wrap}
+.sticker{font-size:56px;line-height:1.2}
+.msg img{max-width:100%;border-radius:12px;display:block}
+.msg audio{width:210px;max-width:100%}
+.quote{border-left:3px solid var(--accent);padding-left:8px;opacity:.7;font-size:14px;max-height:2.8em;overflow:hidden;margin-bottom:4px}
+.meta{font-size:11px;opacity:.65;text-align:right}
+.fuse{height:2px;background:var(--accent);opacity:.5;animation:burn 1200s linear forwards}
+@keyframes burn{from{width:100%}to{width:0}}
+.new{animation:pop .35s ease-out}
+@keyframes pop{from{opacity:0;transform:translateY(12px) scale(.95)}}
+.acts{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.acts button{padding:5px 8px;background:#fff}
+#stickers{display:flex;justify-content:center;gap:8px;padding:4px}
+#stickers button{font-size:28px}
+#replying{margin:0 10px;padding:6px 12px;border-radius:12px;background:#fff6f8;font-size:14px;cursor:pointer}
+#compose{display:flex;gap:5px;padding:8px}
+#text{flex:1;min-width:0}
+#err{color:#fff;background:#8f1d3f;text-align:center;font-size:14px}
+#err:empty{display:none}
+</style>
+</head>
+<body>
+<canvas id="snow"></canvas>
+<p id="err" role="alert"></p>
+<form id="join">
+  <h1>❄️ Winter Room</h1>
+  <input id="name" placeholder="Your name" maxlength="20" required>
+  <button class="go">Enter room</button>
+</form>
+<main id="chat" hidden>
+  <header>
+    <div><strong>Winter Room</strong><small id="status"></small></div>
+    <button id="theme" aria-label="Change colours">🎨</button>
+    <button id="flake" aria-label="Snow on or off">❄️</button>
+    <button id="copy" aria-label="Copy link">🔗</button>
+    <button id="fresh" aria-label="New room">➕</button>
+  </header>
+  <div id="list"></div>
+  <div id="stickers" hidden></div>
+  <div id="replying" hidden></div>
+  <form id="compose">
+    <button type="button" class="ic" id="pick" aria-label="Stickers">⛄</button>
+    <input id="text" placeholder="Message" maxlength="2000" autocomplete="off" enterkeyhint="send">
+    <button type="button" class="ic" id="photo" aria-label="Send photo">📷</button>
+    <button type="button" class="ic" id="mic" aria-label="Voice note">🎤</button>
+    <button class="go" id="send" hidden>Send</button>
+  </form>
+  <input id="file" type="file" accept="image/*" hidden>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
+<script>
+// ===== PASTE YOUR TWO VALUES HERE =====
+const SUPABASE_URL = 'PASTE_PROJECT_URL';
+const SUPABASE_KEY = 'PASTE_PUBLISHABLE_KEY';
+// ======================================
+const $ = id => document.getElementById(id);
+const STICKERS = ['⛄', '❄️', '☕', '🧣'];
+const REACTS = ['🌸', '👍', '😂', '😊', '🥺', '😮', '✨'];
+const THEMES = ['rose', 'lavender', 'peach'];
+
+// colours and snow
+let theme = localStorage.getItem('theme') || 'rose';
+document.documentElement.dataset.theme = theme;
+$('theme').onclick = () => {
+  theme = THEMES[(THEMES.indexOf(theme) + 1) % 3];
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem('theme', theme);
+};
+const cv = $('snow'), cx = cv.getContext('2d');
+const flakes = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), r: 1 + Math.random() * 2.5, v: .0005 + Math.random() * .0009, p: Math.random() * 6 }));
+cv.hidden = matchMedia('(prefers-reduced-motion: reduce)').matches;
+$('flake').onclick = () => cv.hidden = !cv.hidden;
+(function snow(time = 0) {
+  requestAnimationFrame(snow);
+  if (cv.hidden) return;
+  if (cv.width !== innerWidth || cv.height !== innerHeight) { cv.width = innerWidth; cv.height = innerHeight; }
+  cx.clearRect(0, 0, cv.width, cv.height);
+  cx.fillStyle = 'rgba(255,255,255,.8)';
+  for (const f of flakes) {
+    f.y = (f.y + f.v) % 1;
+    cx.beginPath();
+    cx.arc(f.x * cv.width + Math.sin(time / 1500 + f.p) * 14, f.y * cv.height, f.r, 0, 7);
+    cx.fill();
+  }
+})();
+
+if (SUPABASE_URL.startsWith('PASTE')) {
+  $('err').textContent = 'Add your Supabase URL and key in index.html';
+  throw new Error('not configured');
+}
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+let room = location.hash.slice(1);
+if (!room) { room = crypto.randomUUID(); history.replaceState(null, '', '#' + room); }
+const token = localStorage.getItem('token') || crypto.randomUUID();
+localStorage.setItem('token', token);
+let me = localStorage.getItem('name') || '';
+$('name').value = me;
+let joined = false, loaded = false, msgs = [], peer = null, sig = '', opened = null, replyTo = null;
+let seq = 0, applied = 0, typedAt = 0, audio, rec;
+const known = new Set(), media = {};
+
+async function call(fn, args = {}) {
+  const { data, error } = await db.rpc('chat_' + fn, { r: room, t: token, ...args });
+  $('err').textContent = error ? error.message : '';
+  if (error) throw error;
+  return data;
+}
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  n.className = cls || '';
+  if (text) n.textContent = text;
+  return n;
+}
+function button(text, fn) {
+  const b = el('button', '', text);
+  b.type = 'button';
+  b.onclick = e => { e.stopPropagation(); fn(); };
+  return b;
+}
+const label = m => m.body || (m.type === 'image' ? '📷 Photo' : '🎤 Voice note');
+function setReply(m) {
+  replyTo = m ? m.id : null;
+  $('replying').hidden = !m;
+  $('replying').textContent = m ? `Replying to: ${label(m).slice(0, 60)}  ✕` : '';
+}
+function ding() {
+  if (!audio) return;
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+  o.frequency.value = 880;
+  g.gain.setValueAtTime(.08, t);
+  g.gain.exponentialRampToValueAtTime(.001, t + .6);
+  o.connect(g).connect(audio.destination);
+  o.start();
+  o.stop(t + .6);
+}
+async function sync() {
+  const n = ++seq, away = document.body.classList.contains('away');
+  const d = await call('sync', {
+    typing: !!$('text').value && Date.now() - typedAt < 3000,
+    seen: away ? 0 : msgs.at(-1)?.id || 0
+  });
+  if (n < applied) return;
+  applied = n;
+  msgs = d.messages;
+  peer = d.peer;
+  $('status').textContent = !peer ? 'Waiting for your friend…'
+    : `${peer.name} · ${peer.typing ? 'typing…' : peer.online ? 'online' : 'offline'}`;
+  if (loaded && msgs.some(m => !m.mine && !known.has(m.id))) ding();
+  const now = JSON.stringify([msgs.map(({ age, ...m }) => m), peer?.read, peer?.name]);
+  if (now !== sig || !loaded) { sig = now; loaded = true; render(); }
+}
+function render() {
+  const list = $('list');
+  const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+  list.replaceChildren(...msgs.map(row));
+  if (!msgs.length) list.append(el('p', '', 'No messages yet. Say hi!'));
+  if (atBottom) list.scrollTop = list.scrollHeight;
+  if (replyTo && !msgs.some(m => m.id === replyTo)) setReply(null);
+}
+function row(m) {
+  const line = el('div', 'row' + (m.mine ? ' mine' : '') + (known.has(m.id) ? '' : ' new'));
+  known.add(m.id);
+  const b = el('div', 'msg');
+  const q = msgs.find(x => x.id === m.reply_to);
+  if (q) b.append(el('div', 'quote', label(q)));
+  if (m.type) {
+    if (!media[m.id]) {
+      const node = media[m.id] = el(m.type === 'image' ? 'img' : 'audio');
+      if (m.type === 'image') {
+        node.alt = 'Photo';
+        node.onload = () => {
+          const l = $('list');
+          if (l.scrollHeight - l.scrollTop - l.clientHeight < node.height + 100) l.scrollTop = l.scrollHeight;
+        };
+      } else {
+        node.controls = true;
+        node.onclick = e => e.stopPropagation();
+      }
+      call('media', { msg: m.id }).then(src => node.src = src);
+    }
+    b.append(media[m.id]);
+  } else {
+    b.append(el('div', STICKERS.includes(m.body) ? 'sticker' : 'text', m.body));
+  }
+  const reacts = Object.values(m.reactions).join(' ');
+  if (reacts) b.append(el('div', '', reacts));
+  const time = new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  b.append(el('div', 'meta', time + (m.mine && peer?.read >= m.id ? ' · Seen' : '')));
+  const fuse = el('div', 'fuse');
+  fuse.style.animationDelay = `-${m.age}s`;
+  b.append(fuse);
+  if (opened === m.id) {
+    const acts = el('div', 'acts');
+    const done = async (fn, args) => { opened = null; await call(fn, args); sig = ''; sync(); };
+    acts.append(...REACTS.map(emoji => button(emoji, () => done('react', { msg: m.id, emoji }))),
+      button('Reply', () => { opened = null; setReply(m); render(); $('text').focus(); }));
+    if (m.mine) acts.append(button('Delete', () => done('delete', { msg: m.id })));
+    b.append(acts);
+  }
+  b.onclick = () => { opened = opened === m.id ? null : m.id; render(); };
+  const name = (m.mine ? me : peer?.name) || '?';
+  line.append(el('div', 'av', [...name][0].toUpperCase()), b);
+  return line;
+}
+async function send(msg, file = null) {
+  await call('send', { msg, re: replyTo, file });
+  setReply(null);
+  sig = '';
+  await sync();
+  $('list').scrollTop = $('list').scrollHeight;
+}
+
+$('join').onsubmit = async e => {
+  e.preventDefault();
+  me = $('name').value.trim();
+  if (!me) return;
+  audio = new AudioContext();
+  await call('join', { n: me });
+  localStorage.setItem('name', me);
+  joined = true;
+  $('join').hidden = true;
+  $('chat').hidden = false;
+  sync();
+};
+$('compose').onsubmit = async e => {
+  e.preventDefault();
+  const msg = $('text').value.trim();
+  if (!msg) return;
+  $('text').value = '';
+  toggle();
+  try { await send(msg); } catch { $('text').value = msg; toggle(); }
+};
+function toggle() {
+  const typing = !!$('text').value.trim();
+  $('photo').hidden = $('pick').hidden = typing;
+  $('mic').hidden = typing && !rec;
+  $('send').hidden = !typing;
+  if (typing) $('stickers').hidden = true;
+}
+$('text').oninput = () => { typedAt = Date.now(); toggle(); };
+$('compose').onmousedown = $('stickers').onmousedown = $('replying').onmousedown = e => {
+  if (e.target !== $('text')) e.preventDefault();
+};
+$('stickers').append(...STICKERS.map(s => button(s, () => { $('stickers').hidden = true; send(s); })));
+$('pick').onclick = () => $('stickers').hidden = !$('stickers').hidden;
+
+// photo: made smaller before sending
+$('photo').onclick = () => $('file').click();
+$('file').onchange = async () => {
+  const f = $('file').files[0];
+  if (!f) return;
+  const img = await createImageBitmap(f);
+  const k = Math.min(1, 1000 / Math.max(img.width, img.height));
+  const c = el('canvas');
+  c.width = img.width * k;
+  c.height = img.height * k;
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  $('file').value = '';
+  send('', c.toDataURL('image/jpeg', .7));
+};
+
+// voice note: tap to start, tap to send (60 seconds max)
+$('mic').onclick = async () => {
+  if (rec) return rec.stop();
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch { return $('err').textContent = 'Allow the microphone to record'; }
+  const type = MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : 'audio/webm';
+  const r = rec = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 32000 });
+  const parts = [];
+  r.ondataavailable = e => parts.push(e.data);
+  r.onstop = () => {
+    stream.getTracks().forEach(t => t.stop());
+    rec = null;
+    $('mic').textContent = '🎤';
+    toggle();
+    const reader = new FileReader();
+    reader.onload = () => send('', reader.result);
+    reader.readAsDataURL(new Blob(parts, { type }));
+  };
+  r.start();
+  $('mic').textContent = '⏹️';
+  setTimeout(() => r.state === 'recording' && r.stop(), 60000);
+};
+
+$('replying').onclick = () => setReply(null);
+$('copy').onclick = async () => { await navigator.clipboard.writeText(location.href); $('copy').textContent = '✅'; };
+$('fresh').onclick = () => { if (confirm('Start a new room? Save this link first if you want to come back.')) location.hash = crypto.randomUUID(); };
+onhashchange = () => location.reload();
+onblur = () => document.body.classList.add('away');
+onfocus = () => document.body.classList.remove('away');
+$('list').oncontextmenu = e => e.preventDefault();
+setInterval(() => { if (joined && !document.hidden) sync(); }, 2000);
+</script>
+</body>
+</html>
